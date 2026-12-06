@@ -73,7 +73,7 @@ from nemo_rl.telemetry.span_groups import RLSpanGroup
 from nemo_rl.telemetry.vocabulary import TeedMetric, register_teed_metrics
 from nemo_rl.utils.checkpoint import CheckpointingConfig, CheckpointManager
 from nemo_rl.utils.logger import Logger, LoggerConfig
-from nemo_rl.utils.nsys import maybe_gpu_profile_step
+from nemo_rl.utils.nsys import NsysConfig, maybe_gpu_profile_step
 from nemo_rl.utils.path_utils import (
     load_checkpoint_object,
     path_exists,
@@ -134,6 +134,7 @@ class MasterConfig(BaseModel, extra="allow"):
     cluster: ClusterConfig
     checkpointing: CheckpointingConfig
     telemetry: Optional[TelemetryConfig] = None
+    nsys: Optional[NsysConfig] = None
 
 
 @dataclass

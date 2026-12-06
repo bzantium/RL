@@ -46,6 +46,7 @@ from nemo_rl.utils.config import (
     register_omegaconf_resolvers,
 )
 from nemo_rl.utils.logger import get_next_experiment_dir
+from nemo_rl.utils.nsys import configure_nsys
 from nemo_rl.utils.outdated_config_checks import check_outdated_config
 
 
@@ -78,6 +79,9 @@ def main() -> None:
     master_config = MasterConfig.model_validate(resolved)
     master_config.logger.log_dir = get_next_experiment_dir(master_config.logger.log_dir)
     pprint.pprint(master_config.model_dump())
+
+    # Before init_ray(): Ray workers inherit the NRL_NSYS_* settings from the driver env.
+    configure_nsys(master_config.nsys)
 
     # NEMO_RL_OTEL_* env is snapshotted into the Ray runtime_env and inherited
     # by every worker, so this has to run before init_ray().

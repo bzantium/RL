@@ -349,3 +349,7 @@ cluster:
     master_port_range_low: 1400
     master_port_range_high: 1999
     segment_size: null  # Nodes per NVLink domain segment for topology-aware alignment; null to disable
+
+# Nsight Systems profiling of Ray workers; null = off (default). Takes the same
+# settings as the NRL_NSYS_* environment variables; see docs/nsys-profiling.md.
+nsys: null

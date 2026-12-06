@@ -109,7 +109,7 @@ from nemo_rl.utils.logger import (
     print_message_log_samples,
     should_log_nemo_gym_full_result_tables,
 )
-from nemo_rl.utils.nsys import maybe_gpu_profile_step
+from nemo_rl.utils.nsys import NsysConfig, maybe_gpu_profile_step
 from nemo_rl.utils.timer import TimeoutChecker, Timer
 from nemo_rl.weight_sync.checkpoint_engine_config import (
     checkpoint_engine_refit_config,
@@ -193,6 +193,7 @@ class MasterConfig(BaseModel, extra="allow"):
     cluster: ClusterConfig  # Cluster configuration
     checkpointing: CheckpointingConfig  # Checkpointing configuration
     telemetry: Optional[TelemetryConfig] = None
+    nsys: Optional[NsysConfig] = None
 
 
 # ===============================================================================

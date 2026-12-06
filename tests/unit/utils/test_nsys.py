@@ -11,13 +11,22 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+import ast
+import json
+import os
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest
+from pydantic import ValidationError
 
+from nemo_rl.distributed.worker_group_utils import get_nsight_config_if_pattern_matches
+from nemo_rl.utils import nsys
 from nemo_rl.utils.nsys import (
+    NsysConfig,
     apply_nsys_extra_options,
     build_inner_nsight_config,
+    configure_nsys,
     maybe_gpu_profile_step,
     set_worker_gpu_metrics_device,
     worker_gpu_metrics_flag,
@@ -656,3 +665,131 @@ def test_build_inner_nsight_config_worker_gpu_metrics_marker(per_worker):
         cfg = build_inner_nsight_config(gpu_metrics_per_worker=per_worker)
     assert cfg["cuda-memory-usage"] == "true"
     assert cfg.get("gpu-metrics-devices") == ("worker" if per_worker else None)
+
+
+_NSYS_ENV_VARS = (
+    "NRL_NSYS_WORKER_PATTERNS",
+    "NRL_NSYS_PROFILE_STEP_RANGE",
+    "NRL_NSYS_EXTRA_OPTIONS",
+)
+
+
+@pytest.fixture
+def unset_nsys(monkeypatch):
+    """Start without nsys settings and restore whatever configure_nsys changes."""
+    for name in _NSYS_ENV_VARS:
+        # setenv first so that monkeypatch removes the value configure_nsys sets.
+        monkeypatch.setenv(name, "")
+        monkeypatch.delenv(name)
+    monkeypatch.setattr(nsys, "NRL_NSYS_WORKER_PATTERNS", "")
+    monkeypatch.setattr(nsys, "NRL_NSYS_PROFILE_STEP_RANGE", "")
+    monkeypatch.setattr(nsys, "NRL_NSYS_EXTRA_OPTIONS", {})
+    patch_nsight_file = Mock()
+    monkeypatch.setattr("nemo_rl._patch_nsight_file", patch_nsight_file)
+    return patch_nsight_file
+
+
+def test_configure_nsys_none_keeps_the_environment_settings(unset_nsys, monkeypatch):
+    monkeypatch.setenv("NRL_NSYS_WORKER_PATTERNS", "*policy*")
+
+    configure_nsys(None)
+
+    assert os.environ["NRL_NSYS_WORKER_PATTERNS"] == "*policy*"
+    assert "NRL_NSYS_PROFILE_STEP_RANGE" not in os.environ
+    assert nsys.NRL_NSYS_WORKER_PATTERNS == ""
+    unset_nsys.assert_not_called()
+
+
+def test_configure_nsys_sets_the_settings_workers_read(unset_nsys):
+    """The driver builds worker nsight configs from the config's values."""
+    configure_nsys(
+        NsysConfig(
+            worker_patterns=["*policy*", " *vllm* "],
+            start_step=2,
+            stop_step=4,
+            extra_options={"cuda-memory-usage": "true", "cuda-graph-trace": None},
+        )
+    )
+
+    # Ray workers get these through the driver env that init_ray() passes on.
+    assert os.environ["NRL_NSYS_WORKER_PATTERNS"] == "*policy*,*vllm*"
+    assert os.environ["NRL_NSYS_PROFILE_STEP_RANGE"] == "2:4"
+    assert json.loads(os.environ["NRL_NSYS_EXTRA_OPTIONS"]) == {
+        "cuda-memory-usage": "true",
+        "cuda-graph-trace": None,
+    }
+    unset_nsys.assert_called_once_with()
+
+    nsight = get_nsight_config_if_pattern_matches("megatron_policy_worker")["nsight"]
+    assert nsight["o"] == "'megatron_policy_worker_2:4_%p'"
+    assert nsight["cuda-memory-usage"] == "true"
+    assert "cuda-graph-trace" not in nsight
+    assert get_nsight_config_if_pattern_matches("critic_worker") == {}
+
+
+def test_configure_nsys_without_extra_options_leaves_the_variable_unset(unset_nsys):
+    configure_nsys(NsysConfig(worker_patterns=["*policy*"], start_step=1, stop_step=2))
+
+    assert "NRL_NSYS_EXTRA_OPTIONS" not in os.environ
+    assert nsys.NRL_NSYS_EXTRA_OPTIONS == {}
+
+
+@pytest.mark.parametrize("name", _NSYS_ENV_VARS)
+def test_configure_nsys_rejects_config_and_environment_together(
+    unset_nsys, monkeypatch, name
+):
+    monkeypatch.setenv(name, "x")
+
+    with pytest.raises(ValueError, match=name):
+        configure_nsys(
+            NsysConfig(worker_patterns=["*policy*"], start_step=1, stop_step=2)
+        )
+
+    assert nsys.NRL_NSYS_WORKER_PATTERNS == ""
+    unset_nsys.assert_not_called()
+
+
+def test_nsys_config_rejects_patterns_and_ranges_the_variables_cannot_carry():
+    with pytest.raises(ValidationError, match="without commas"):
+        NsysConfig(worker_patterns=["*policy*,*vllm*"], start_step=1, stop_step=2)
+    with pytest.raises(ValidationError, match="without commas"):
+        NsysConfig(worker_patterns=["*policy*", " "], start_step=1, stop_step=2)
+    with pytest.raises(ValidationError, match="must be greater than"):
+        NsysConfig(worker_patterns=["*policy*"], start_step=3, stop_step=3)
+    NsysConfig(worker_patterns=["*policy*"], start_step=3, stop_step=4)
+
+
+# Launchers whose algorithms do not profile training steps.
+_LAUNCHERS_WITHOUT_NSYS = {
+    "examples/nemo_gym/prefetch_venvs.py",
+    "examples/run_eval.py",
+    "examples/run_vlm_mpo.py",
+}
+
+
+def test_launchers_apply_the_nsys_config_before_init_ray():
+    """A launcher that skips configure_nsys silently ignores the config's nsys section."""
+    root = Path(__file__).resolve().parents[3]
+    launchers = [
+        *(root / "examples").glob("*.py"),
+        *(root / "examples" / "nemo_gym").glob("*.py"),
+        root / "nemo_rl/algorithms/single_controller_utils/entrypoint_utils.py",
+    ]
+    without_nsys = set()
+    for path in launchers:
+        call_lines: dict[str, list[int]] = {"init_ray": [], "configure_nsys": []}
+        for node in ast.walk(ast.parse(path.read_text())):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id in call_lines
+            ):
+                call_lines[node.func.id].append(node.lineno)
+        if not call_lines["init_ray"]:
+            continue
+        if not call_lines["configure_nsys"]:
+            without_nsys.add(path.relative_to(root).as_posix())
+            continue
+        assert min(call_lines["configure_nsys"]) < min(call_lines["init_ray"]), path
+
+    assert without_nsys == _LAUNCHERS_WITHOUT_NSYS

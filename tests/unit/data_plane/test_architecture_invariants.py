@@ -54,6 +54,7 @@ def test_generic_launchers_reject_nemo_gym_configs(
         data_plane=None,
         logger=SimpleNamespace(log_dir="logs"),
         checkpointing=SimpleNamespace(enabled=False),
+        nsys=None,
     )
     common_fakes = {
         "register_omegaconf_resolvers": lambda: None,

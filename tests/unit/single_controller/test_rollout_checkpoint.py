@@ -232,6 +232,7 @@ def test_bootstrap_fingerprint_ignores_default_operational_paths() -> None:
         },
         "cluster": {"num_nodes": 2},
         "logger": LoggerConfig(log_dir="/run/one"),
+        "nsys": None,
     }
     operationally_changed = {
         **base,
@@ -272,6 +273,12 @@ def test_bootstrap_fingerprint_ignores_default_operational_paths() -> None:
         },
         "cluster": {"num_nodes": 8},
         "logger": LoggerConfig(log_dir="/run/two"),
+        "nsys": {
+            "worker_patterns": ["*policy*"],
+            "start_step": 3,
+            "stop_step": 5,
+            "extra_options": {},
+        },
     }
 
     fingerprint = bootstrap_fingerprint(cast(Any, _DumpedConfig(base)))

@@ -17,12 +17,8 @@ import logging
 from copy import deepcopy
 from typing import Any
 
-from nemo_rl.utils.nsys import (
-    NRL_NSYS_EXTRA_OPTIONS,
-    NRL_NSYS_PROFILE_STEP_RANGE,
-    NRL_NSYS_WORKER_PATTERNS,
-    apply_nsys_extra_options,
-)
+from nemo_rl.utils import nsys
+from nemo_rl.utils.nsys import apply_nsys_extra_options
 
 
 def get_nsight_config_if_pattern_matches(worker_name: str) -> dict[str, Any]:
@@ -37,11 +33,15 @@ def get_nsight_config_if_pattern_matches(worker_name: str) -> dict[str, Any]:
         nsight config (user-supplied keys override the built-in defaults; a null value
         removes that default).
     """
-    assert not (bool(NRL_NSYS_WORKER_PATTERNS) ^ bool(NRL_NSYS_PROFILE_STEP_RANGE)), (
+    # Read through the module: configure_nsys sets these on the driver after
+    # this module is imported.
+    assert not (
+        bool(nsys.NRL_NSYS_WORKER_PATTERNS) ^ bool(nsys.NRL_NSYS_PROFILE_STEP_RANGE)
+    ), (
         "Either both NRL_NSYS_WORKER_PATTERNS and NRL_NSYS_PROFILE_STEP_RANGE must be set, or neither. See https://github.com/NVIDIA/NeMo-RL/tree/main/docs/nsys-profiling.md for more details."
     )
 
-    patterns_env = NRL_NSYS_WORKER_PATTERNS
+    patterns_env = nsys.NRL_NSYS_WORKER_PATTERNS
     if not patterns_env:
         return {}
 
@@ -58,7 +58,7 @@ def get_nsight_config_if_pattern_matches(worker_name: str) -> dict[str, Any]:
             )
             nsight_config: dict[str, Any] = {
                 "t": "cuda,nvtx",
-                "o": f"'{worker_name}_{NRL_NSYS_PROFILE_STEP_RANGE}_%p'",
+                "o": f"'{worker_name}_{nsys.NRL_NSYS_PROFILE_STEP_RANGE}_%p'",
                 "stop-on-exit": "true",
                 "s": "none",
                 # Capture range is required to control the scope of the profile
@@ -70,12 +70,12 @@ def get_nsight_config_if_pattern_matches(worker_name: str) -> dict[str, Any]:
             # User-supplied flags from NRL_NSYS_EXTRA_OPTIONS override the defaults
             # above. Use this to add flags like gpu-metrics-device, cuda-memory-usage,
             # cpuctxsw, or to swap capture-range for a non-cudaProfilerApi mode.
-            if NRL_NSYS_EXTRA_OPTIONS:
+            if nsys.NRL_NSYS_EXTRA_OPTIONS:
                 logging.info(
                     f"Merging NRL_NSYS_EXTRA_OPTIONS into nsight config for worker "
-                    f"'{worker_name}': {NRL_NSYS_EXTRA_OPTIONS}"
+                    f"'{worker_name}': {nsys.NRL_NSYS_EXTRA_OPTIONS}"
                 )
-                apply_nsys_extra_options(nsight_config, NRL_NSYS_EXTRA_OPTIONS)
+                apply_nsys_extra_options(nsight_config, nsys.NRL_NSYS_EXTRA_OPTIONS)
             return {"nsight": nsight_config}
 
     return {}

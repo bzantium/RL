@@ -828,3 +828,7 @@ data_plane:
 # examples/configs/recipes/llm/mopd-qwen3-1.7b-3n8g-megatron-pack.yaml for a full
 # enabled example.
 on_policy_distillation: null
+
+# Nsight Systems profiling of Ray workers; null = off (default). Takes the same
+# settings as the NRL_NSYS_* environment variables; see docs/nsys-profiling.md.
+nsys: null
