@@ -1052,6 +1052,12 @@ class MegatronPolicyWorkerImpl(
         # Validate configuration
         validate_megatron_config(self.megatron_cfg, self.cfg)
 
+        # setup_model_and_optimizer checks whether the checkpoint to load exists
+        # before it builds the model, so work started here overlaps the build.
+        pre_model_setup_hook = getattr(self, "_pre_model_setup_hook", None)
+        if pre_model_setup_hook is not None:
+            pre_model_setup_hook(self.megatron_cfg)
+
         # Step 4: Setup Megatron model and components
         assert not (skip_weight_load and (init_optimizer or init_reference_model)), (
             "skip_weight_load is only valid for inference-only policies "
@@ -1063,6 +1069,7 @@ class MegatronPolicyWorkerImpl(
             init_optimizer,
             pre_load_checkpoint_hook=getattr(self, "_pre_load_checkpoint_hook", None),
             load_weights=not skip_weight_load,
+            optimizer_setup_hook=getattr(self, "_optimizer_setup_hook", None),
         )
 
         self.mcore_state = model_and_optimizer_state.state

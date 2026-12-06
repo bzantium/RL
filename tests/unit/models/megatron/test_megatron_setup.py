@@ -28,6 +28,7 @@ import datetime
 import os
 import pickle
 import warnings
+from contextlib import nullcontext
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from types import SimpleNamespace
@@ -4824,6 +4825,91 @@ class TestSetupModelAndOptimizer:
         assert len(call_kwargs.get("pre_wrap_hook", [])) > 0
 
         assert result.param_sync_func == mock_model_chunk.start_param_sync
+
+    @pytest.mark.parametrize("load_optimizer", [False, True])
+    @patch("nemo_rl.models.megatron.setup._force_sync_model_from_optimizer_fp32")
+    @patch("nemo_rl.models.megatron.setup._force_sync_optimizer_fp32_from_model")
+    @patch("nemo_rl.models.megatron.setup._sync_consumed_samples_on_scheduler_load")
+    @patch("nemo_rl.models.megatron.setup.load_checkpoint")
+    @patch("nemo_rl.models.megatron.setup.ProcessGroupCollection")
+    @patch("nemo_rl.models.megatron.setup.GlobalState")
+    @patch("nemo_rl.models.megatron.setup.initialize_megatron")
+    @patch("nemo_rl.models.megatron.setup.set_jit_fusion_options")
+    @patch("nemo_rl.models.megatron.setup.init_checkpointing_context")
+    @patch("nemo_rl.models.megatron.setup.build_tokenizer")
+    @patch("nemo_rl.models.megatron.setup.get_model")
+    @patch("nemo_rl.models.megatron.setup.setup_optimizer")
+    @patch("nemo_rl.models.megatron.setup.checkpoint_exists")
+    @patch("torch.distributed.all_reduce")
+    @patch("torch.distributed.barrier")
+    @patch("torch.tensor")
+    def test_optimizer_setup_hook_runs_before_the_checkpoint_loads(
+        self,
+        mock_tensor,
+        mock_barrier,
+        mock_all_reduce,
+        mock_checkpoint_exists,
+        mock_setup_optimizer,
+        mock_get_model,
+        mock_build_tokenizer,
+        mock_init_ckpt_context,
+        mock_set_jit,
+        mock_init_megatron,
+        mock_global_state,
+        mock_pg_collection,
+        mock_load_checkpoint,
+        mock_sync_consumed_samples,
+        mock_sync_fp32_from_model,
+        mock_sync_model_from_fp32,
+        load_optimizer,
+    ):
+        """The hook gets the built optimizer before load_checkpoint fills it."""
+        from nemo_rl.models.megatron.setup import setup_model_and_optimizer
+
+        events = []
+        mock_state = MagicMock()
+        mock_state.start_time = 0.0
+        mock_global_state.return_value = mock_state
+
+        mock_megatron_cfg = MagicMock()
+        mock_megatron_cfg.ft = None
+        mock_megatron_cfg.peft = None
+        mock_megatron_cfg.ddp.overlap_param_gather = False
+        mock_megatron_cfg.checkpoint.load = "/resume"
+        mock_megatron_cfg.checkpoint.pretrained_checkpoint = None
+        mock_checkpoint_exists.side_effect = lambda path: path == "/resume"
+
+        mock_get_model.return_value = [MagicMock()]
+        mock_optimizer = MagicMock()
+        mock_setup_optimizer.side_effect = lambda **_kwargs: (
+            events.append("setup_optimizer") or (mock_optimizer, MagicMock())
+        )
+        mock_load_checkpoint.side_effect = lambda *_args, **_kwargs: events.append(
+            "load_checkpoint"
+        )
+        mock_sync_consumed_samples.return_value = nullcontext()
+        mock_tensor.return_value.item.return_value = 0.0
+
+        setup_model_and_optimizer(
+            policy_cfg={"megatron_cfg": {"freeze_moe_router": False}},
+            megatron_cfg=mock_megatron_cfg,
+            load_optimizer=load_optimizer,
+            pre_load_checkpoint_hook=lambda *_args: events.append("pre_load"),
+            optimizer_setup_hook=lambda optimizer: events.append(
+                ("optimizer_setup", optimizer)
+            ),
+        )
+
+        assert events == (
+            [
+                "setup_optimizer",
+                ("optimizer_setup", mock_optimizer),
+                "pre_load",
+                "load_checkpoint",
+            ]
+            if load_optimizer
+            else ["pre_load", "load_checkpoint"]
+        )
 
 
 @pytest.mark.mcore

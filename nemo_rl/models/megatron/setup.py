@@ -2539,6 +2539,7 @@ def setup_model_and_optimizer(
     pre_load_checkpoint_hook: Optional[Callable] = None,
     additional_pre_wrap_hooks: Optional[list[Callable]] = None,
     load_weights: bool = True,
+    optimizer_setup_hook: Optional[Callable] = None,
 ):
     state = GlobalState()
     _patch_bridge_signal_handler_for_worker_threads()
@@ -2820,6 +2821,9 @@ def setup_model_and_optimizer(
                 policy_cfg.get("draft")
             ),
         )
+        # Before a checkpoint loads its state into the optimizer.
+        if optimizer_setup_hook is not None:
+            optimizer_setup_hook(optimizer)
     else:
         optimizer = None
         scheduler = None
