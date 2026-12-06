@@ -70,7 +70,7 @@ from nemo_rl.utils.checkpoint import (
     CheckpointManager,
 )
 from nemo_rl.utils.logger import Logger, LoggerConfig
-from nemo_rl.utils.nsys import maybe_gpu_profile_step
+from nemo_rl.utils.nsys import NsysConfig, maybe_gpu_profile_step
 from nemo_rl.utils.timer import TimeoutChecker, Timer
 
 
@@ -224,6 +224,7 @@ class MasterConfig(BaseModel, extra="allow"):
     logger: LoggerConfig
     cluster: ClusterConfig
     checkpointing: CheckpointingConfig
+    nsys: Optional[NsysConfig] = None
 
 
 # ===============================================================================

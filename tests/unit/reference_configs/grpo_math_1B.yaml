@@ -745,3 +745,7 @@ on_policy_distillation: null
 # OpenTelemetry instrumentation; null = disabled (default). Mirrors the optional
 # field on the MasterConfig, which stays None unless a run opts in.
 telemetry: null
+
+# Nsight Systems profiling of Ray workers; null = off (default). Takes the same
+# settings as the NRL_NSYS_* environment variables; see docs/nsys-profiling.md.
+nsys: null

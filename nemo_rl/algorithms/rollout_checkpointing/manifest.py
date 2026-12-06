@@ -63,6 +63,7 @@ _BOOTSTRAP_FINGERPRINT_EXCLUDED_PATHS = frozenset(
         "data.num_workers",
         "data.validation",
         "logger",
+        "nsys",
         "policy.generation.colocated",
         "policy.generation.port_range_high",
         "policy.generation.port_range_low",

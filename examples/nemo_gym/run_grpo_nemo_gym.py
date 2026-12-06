@@ -58,6 +58,7 @@ from nemo_rl.utils.config import (
     register_omegaconf_resolvers,
 )
 from nemo_rl.utils.logger import get_next_experiment_dir, log_container_init_timing
+from nemo_rl.utils.nsys import configure_nsys
 from nemo_rl.utils.outdated_config_checks import check_outdated_config
 from nemo_rl.utils.timer import Timer
 
@@ -241,6 +242,9 @@ The validation set you pass in will directly be used for validation with no addi
     # Print config
     print("Final config:")
     pprint.pprint(config)
+
+    # Before init_ray(): Ray workers inherit the NRL_NSYS_* settings from the driver env.
+    configure_nsys(config.nsys)
 
     with rl_init_timer.time("ray_connect"):
         init_ray()

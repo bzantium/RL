@@ -18,6 +18,7 @@ from typing import Any, Protocol
 
 import rich
 import torch
+from pydantic import BaseModel, Field, model_validator
 
 NRL_NSYS_WORKER_PATTERNS = os.environ.get("NRL_NSYS_WORKER_PATTERNS", "")
 NRL_NSYS_PROFILE_STEP_RANGE = os.environ.get("NRL_NSYS_PROFILE_STEP_RANGE", "")
@@ -53,6 +54,78 @@ def _parse_extra_options(raw: str) -> dict[str, Any]:
 NRL_NSYS_EXTRA_OPTIONS: dict[str, Any] = _parse_extra_options(
     os.environ.get("NRL_NSYS_EXTRA_OPTIONS", "")
 )
+
+_NSYS_ENV_VARS = (
+    "NRL_NSYS_WORKER_PATTERNS",
+    "NRL_NSYS_PROFILE_STEP_RANGE",
+    "NRL_NSYS_EXTRA_OPTIONS",
+)
+
+
+class NsysConfig(BaseModel, extra="forbid"):
+    """The master config's ``nsys`` section: the ``NRL_NSYS_*`` settings in YAML.
+
+    ``configure_nsys`` applies it on the driver. See docs/nsys-profiling.md.
+    """
+
+    worker_patterns: list[str] = Field(min_length=1)
+    """Shell-style patterns of the worker names to profile (``NRL_NSYS_WORKER_PATTERNS``)."""
+
+    start_step: int = Field(ge=1)
+    """First profiled step, 1-indexed and inclusive (``NRL_NSYS_PROFILE_STEP_RANGE``)."""
+
+    stop_step: int
+    """Step at which profiling stops, exclusive (``NRL_NSYS_PROFILE_STEP_RANGE``)."""
+
+    extra_options: dict[str, Any] = Field(default_factory=dict)
+    """nsys flags added to or overriding the defaults (``NRL_NSYS_EXTRA_OPTIONS``)."""
+
+    @model_validator(mode="after")
+    def _check_patterns_and_range(self) -> "NsysConfig":
+        if any(not p.strip() or "," in p for p in self.worker_patterns):
+            raise ValueError(
+                "nsys.worker_patterns must be non-empty patterns without commas, "
+                f"got {self.worker_patterns}"
+            )
+        if self.stop_step <= self.start_step:
+            raise ValueError(
+                f"nsys.stop_step ({self.stop_step}) must be greater than "
+                f"nsys.start_step ({self.start_step})"
+            )
+        return self
+
+
+def configure_nsys(cfg: NsysConfig | None) -> None:
+    """Apply the master config's ``nsys`` section on the driver.
+
+    Call it before ``init_ray()``: the settings reach the workers through the
+    ``NRL_NSYS_*`` variables of the driver's environment, which ``init_ray``
+    passes to every worker. ``None`` changes nothing, so the variables alone keep
+    working. A run that sets the section and any of the variables is rejected.
+    """
+    global NRL_NSYS_WORKER_PATTERNS, NRL_NSYS_PROFILE_STEP_RANGE, NRL_NSYS_EXTRA_OPTIONS
+    if cfg is None:
+        return
+    already_set = [name for name in _NSYS_ENV_VARS if os.environ.get(name)]
+    if already_set:
+        raise ValueError(
+            f"nsys is set in the config and {', '.join(already_set)} in the "
+            "environment. Set the profiling settings in one of them."
+        )
+
+    NRL_NSYS_WORKER_PATTERNS = ",".join(p.strip() for p in cfg.worker_patterns)
+    NRL_NSYS_PROFILE_STEP_RANGE = f"{cfg.start_step}:{cfg.stop_step}"
+    NRL_NSYS_EXTRA_OPTIONS = dict(cfg.extra_options)
+    os.environ["NRL_NSYS_WORKER_PATTERNS"] = NRL_NSYS_WORKER_PATTERNS
+    os.environ["NRL_NSYS_PROFILE_STEP_RANGE"] = NRL_NSYS_PROFILE_STEP_RANGE
+    if NRL_NSYS_EXTRA_OPTIONS:
+        os.environ["NRL_NSYS_EXTRA_OPTIONS"] = json.dumps(NRL_NSYS_EXTRA_OPTIONS)
+
+    # `import nemo_rl` patches Ray's nsight.py only when NRL_NSYS_WORKER_PATTERNS
+    # is already set, which it was not before the config was read.
+    from nemo_rl import _patch_nsight_file
+
+    _patch_nsight_file()
 
 
 # NRL_NSYS_EXTRA_OPTIONS value for the nsys GPU-metrics flag meaning "the GPU this

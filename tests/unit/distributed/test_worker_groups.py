@@ -1084,8 +1084,8 @@ def test_get_nsight_config_if_pattern_matches():
 
     # Test 1: No environment variable set
     with (
-        patch("nemo_rl.distributed.worker_group_utils.NRL_NSYS_WORKER_PATTERNS", ""),
-        patch("nemo_rl.distributed.worker_group_utils.NRL_NSYS_PROFILE_STEP_RANGE", ""),
+        patch("nemo_rl.utils.nsys.NRL_NSYS_WORKER_PATTERNS", ""),
+        patch("nemo_rl.utils.nsys.NRL_NSYS_PROFILE_STEP_RANGE", ""),
     ):
         result = get_nsight_config_if_pattern_matches("test_worker")
         assert result == {}
@@ -1093,12 +1093,10 @@ def test_get_nsight_config_if_pattern_matches():
     # Test 2: Environment variable set but no pattern matches
     with (
         patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_WORKER_PATTERNS",
+            "nemo_rl.utils.nsys.NRL_NSYS_WORKER_PATTERNS",
             "*critic*,*inference*",
         ),
-        patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_PROFILE_STEP_RANGE", "1:5"
-        ),
+        patch("nemo_rl.utils.nsys.NRL_NSYS_PROFILE_STEP_RANGE", "1:5"),
     ):
         result = get_nsight_config_if_pattern_matches("automodel_policy_worker")
         assert result == {}
@@ -1106,12 +1104,10 @@ def test_get_nsight_config_if_pattern_matches():
     # Test 3: Pattern matches with wildcard
     with (
         patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_WORKER_PATTERNS",
+            "nemo_rl.utils.nsys.NRL_NSYS_WORKER_PATTERNS",
             "*policy*,*critic*",
         ),
-        patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_PROFILE_STEP_RANGE", "1:5"
-        ),
+        patch("nemo_rl.utils.nsys.NRL_NSYS_PROFILE_STEP_RANGE", "1:5"),
     ):
         result = get_nsight_config_if_pattern_matches("automodel_policy_worker")
         assert "nsight" in result
@@ -1123,12 +1119,10 @@ def test_get_nsight_config_if_pattern_matches():
     # Test 4: Exact name match
     with (
         patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_WORKER_PATTERNS",
+            "nemo_rl.utils.nsys.NRL_NSYS_WORKER_PATTERNS",
             "exact-worker,another-worker",
         ),
-        patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_PROFILE_STEP_RANGE", "3:8"
-        ),
+        patch("nemo_rl.utils.nsys.NRL_NSYS_PROFILE_STEP_RANGE", "3:8"),
     ):
         result = get_nsight_config_if_pattern_matches("exact-worker")
         assert "nsight" in result
@@ -1137,12 +1131,10 @@ def test_get_nsight_config_if_pattern_matches():
     # Test 5: Multiple patterns, first one matches
     with (
         patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_WORKER_PATTERNS",
+            "nemo_rl.utils.nsys.NRL_NSYS_WORKER_PATTERNS",
             "*vllm*,*policy*,*critic*",
         ),
-        patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_PROFILE_STEP_RANGE", "2:10"
-        ),
+        patch("nemo_rl.utils.nsys.NRL_NSYS_PROFILE_STEP_RANGE", "2:10"),
     ):
         result = get_nsight_config_if_pattern_matches("vllm_inference_worker")
         assert "nsight" in result
@@ -1151,12 +1143,10 @@ def test_get_nsight_config_if_pattern_matches():
     # Test 6: CSV parsing with whitespace
     with (
         patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_WORKER_PATTERNS",
+            "nemo_rl.utils.nsys.NRL_NSYS_WORKER_PATTERNS",
             "  *train*  ,  exact-name  ,  *test*  ",
         ),
-        patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_PROFILE_STEP_RANGE", "5:15"
-        ),
+        patch("nemo_rl.utils.nsys.NRL_NSYS_PROFILE_STEP_RANGE", "5:15"),
     ):
         result = get_nsight_config_if_pattern_matches("training_worker")
         assert "nsight" in result
@@ -1173,12 +1163,10 @@ def test_get_nsight_config_if_pattern_matches():
     # Test 7: Empty patterns in CSV
     with (
         patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_WORKER_PATTERNS",
+            "nemo_rl.utils.nsys.NRL_NSYS_WORKER_PATTERNS",
             "*policy*,,*critic*,",
         ),
-        patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_PROFILE_STEP_RANGE", "1:3"
-        ),
+        patch("nemo_rl.utils.nsys.NRL_NSYS_PROFILE_STEP_RANGE", "1:3"),
     ):
         result = get_nsight_config_if_pattern_matches("policy_worker")
         assert "nsight" in result
@@ -1201,14 +1189,12 @@ def test_get_nsight_config_extra_options():
     # Test 1: extras add new flags without disturbing defaults.
     with (
         patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_WORKER_PATTERNS",
+            "nemo_rl.utils.nsys.NRL_NSYS_WORKER_PATTERNS",
             "*policy*",
         ),
+        patch("nemo_rl.utils.nsys.NRL_NSYS_PROFILE_STEP_RANGE", "2:3"),
         patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_PROFILE_STEP_RANGE", "2:3"
-        ),
-        patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_EXTRA_OPTIONS",
+            "nemo_rl.utils.nsys.NRL_NSYS_EXTRA_OPTIONS",
             {"gpu-metrics-device": "all", "cuda-memory-usage": "true"},
         ),
     ):
@@ -1226,14 +1212,12 @@ def test_get_nsight_config_extra_options():
     # Test 2: extras override built-in defaults on key conflict.
     with (
         patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_WORKER_PATTERNS",
+            "nemo_rl.utils.nsys.NRL_NSYS_WORKER_PATTERNS",
             "*policy*",
         ),
+        patch("nemo_rl.utils.nsys.NRL_NSYS_PROFILE_STEP_RANGE", "1:2"),
         patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_PROFILE_STEP_RANGE", "1:2"
-        ),
-        patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_EXTRA_OPTIONS",
+            "nemo_rl.utils.nsys.NRL_NSYS_EXTRA_OPTIONS",
             {"capture-range": "none", "cuda-graph-trace": "graph"},
         ),
     ):
@@ -1246,14 +1230,12 @@ def test_get_nsight_config_extra_options():
     # Test 3: empty NRL_NSYS_EXTRA_OPTIONS leaves the config untouched.
     with (
         patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_WORKER_PATTERNS",
+            "nemo_rl.utils.nsys.NRL_NSYS_WORKER_PATTERNS",
             "*policy*",
         ),
+        patch("nemo_rl.utils.nsys.NRL_NSYS_PROFILE_STEP_RANGE", "1:2"),
         patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_PROFILE_STEP_RANGE", "1:2"
-        ),
-        patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_EXTRA_OPTIONS",
+            "nemo_rl.utils.nsys.NRL_NSYS_EXTRA_OPTIONS",
             {},
         ),
     ):
@@ -1281,14 +1263,12 @@ def test_get_nsight_config_extra_options_null_removes_default():
 
     with (
         patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_WORKER_PATTERNS",
+            "nemo_rl.utils.nsys.NRL_NSYS_WORKER_PATTERNS",
             "*policy*",
         ),
+        patch("nemo_rl.utils.nsys.NRL_NSYS_PROFILE_STEP_RANGE", "1:2"),
         patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_PROFILE_STEP_RANGE", "1:2"
-        ),
-        patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_EXTRA_OPTIONS",
+            "nemo_rl.utils.nsys.NRL_NSYS_EXTRA_OPTIONS",
             {"cuda-graph-trace": None},
         ),
     ):
@@ -1322,12 +1302,8 @@ def test_get_nsight_config_output_format():
     )
 
     with (
-        patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_WORKER_PATTERNS", "*test*"
-        ),
-        patch(
-            "nemo_rl.distributed.worker_group_utils.NRL_NSYS_PROFILE_STEP_RANGE", "1:5"
-        ),
+        patch("nemo_rl.utils.nsys.NRL_NSYS_WORKER_PATTERNS", "*test*"),
+        patch("nemo_rl.utils.nsys.NRL_NSYS_PROFILE_STEP_RANGE", "1:5"),
     ):
         # Test the unpacking behavior
         base_runtime_env = {

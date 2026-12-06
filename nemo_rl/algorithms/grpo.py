@@ -197,7 +197,7 @@ from nemo_rl.utils.multimodal_payload_metrics import (
     merge_multimodal_payload_metrics,
     print_multimodal_payload_metrics,
 )
-from nemo_rl.utils.nsys import maybe_gpu_profile_step
+from nemo_rl.utils.nsys import NsysConfig, maybe_gpu_profile_step
 from nemo_rl.utils.path_utils import (
     load_checkpoint_object,
     open_path,
@@ -667,6 +667,7 @@ class MasterConfig(BaseModel, extra="allow"):
     data_plane: Optional[DataPlaneConfig] = None
     on_policy_distillation: Optional[OnPolicyDistillationConfig] = None
     telemetry: Optional[TelemetryConfig] = None
+    nsys: Optional[NsysConfig] = None
 
 
 # ===============================================================================

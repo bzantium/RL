@@ -25,6 +25,7 @@ from nemo_rl.distributed.virtual_cluster import init_ray
 from nemo_rl.telemetry.setup import init_telemetry_driver, shutdown_telemetry
 from nemo_rl.utils.config import load_config, parse_hydra_overrides
 from nemo_rl.utils.logger import get_next_experiment_dir
+from nemo_rl.utils.nsys import configure_nsys
 from nemo_rl.utils.outdated_config_checks import check_outdated_config
 
 
@@ -71,6 +72,9 @@ def main():
     print(f"📊 Using log directory: {config.logger.log_dir}")
     if config.checkpointing.enabled:
         print(f"📊 Using checkpoint directory: {config.checkpointing.checkpoint_dir}")
+
+    # Before init_ray(): Ray workers inherit the NRL_NSYS_* settings from the driver env.
+    configure_nsys(config.nsys)
 
     # Initialise telemetry on the driver BEFORE init_ray() so the resolved
     # NEMO_RL_OTEL_* env is snapshotted into the Ray runtime_env and inherited

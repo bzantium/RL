@@ -1,6 +1,6 @@
 # Profile GPU with Nsys
 
-NeMo RL supports Nsight profiling for Ray workers through environment variable pattern matching. This allows you to selectively profile specific worker types without modifying code or affecting the performance of workers that don't need profiling.
+NeMo RL supports Nsight profiling for Ray workers through worker name pattern matching, set with environment variables or in the config. This allows you to selectively profile specific worker types without modifying code or affecting the performance of workers that don't need profiling.
 
 **Note**: To prevent profile files from becoming too large, consider limiting profiling to a smaller number of steps (e.g., 10 steps).
 
@@ -89,6 +89,21 @@ The supported worker types are:
 > - Matching `vllm_async_generation_worker` exactly writes `vllm_async_generation_worker_<NRL_NSYS_PROFILE_STEP_RANGE>_<PID>.nsys-rep`, one per internal TP worker.
 >
 > `NRL_NSYS_EXTRA_OPTIONS` applies to the internal TP workers either way. With the exact pattern, their per-worker GPU metrics (`"gpu-metrics-devices": "worker"`) need NeMo RL's vLLM plugin (`nemo_rl`); without it they record none.
+
+## Configure in the Config
+
+The `nsys` section of the config takes the same settings as the environment variables. It is `null` (off) by default.
+
+```yaml
+nsys:
+  worker_patterns: ["*policy*", "*vllm*"]  # NRL_NSYS_WORKER_PATTERNS
+  start_step: 3  # NRL_NSYS_PROFILE_STEP_RANGE start: 1-indexed, inclusive
+  stop_step: 5  # NRL_NSYS_PROFILE_STEP_RANGE stop: exclusive
+  extra_options:  # NRL_NSYS_EXTRA_OPTIONS, optional
+    cuda-memory-usage: "true"
+```
+
+The training launchers under `examples/` (GRPO, PPO, SFT, DPO, RM and distillation) apply the section on the driver before `init_ray()`, by setting the `NRL_NSYS_*` environment variables that every worker inherits. A run that sets both the section and any `NRL_NSYS_*` variable is rejected at startup.
 
 ## Example Usage
 
@@ -192,7 +207,7 @@ We applied this patch in two locations to cover different deployment scenarios:
    sed -i 's/context\.py_executable = " "\.join(self\.nsight_cmd) + " python"/context.py_executable = " ".join(self.nsight_cmd) + f" {context.py_executable}"/g' /opt/nemo_rl_venv/lib64/python*/site-packages/ray/_private/runtime_env/nsight.py
    ```
 
-2. **In `nemo_rl/__init__.py` (Local clusters)**: The patch is applied automatically when NeMo RL is imported, making it work seamlessly for local development and testing environments.
+2. **In `nemo_rl/__init__.py` (Local clusters)**: The patch is applied automatically when NeMo RL is imported, making it work seamlessly for local development and testing environments. With the `nsys` section of the config, the launcher applies it when it reads the section.
 
 ### Why We Needed Both Locations
 
