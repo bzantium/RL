@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import contextlib
 from unittest.mock import patch
 
 import pytest
@@ -164,6 +165,48 @@ def test_packed_broadcast_consumer_closes_abandoned_lazy_batches(monkeypatch):
     result.close()
 
     assert batches.closed is True
+
+
+def test_packed_broadcast_consumer_empties_cache_once_before_receiving(monkeypatch):
+    """The consumer's streams can't reuse blocks cached on the caller's stream.
+
+    It releases them once, before its first receive buffer, rather than leaving
+    the release to the allocator's retry after a failed cudaMalloc.
+    """
+    calls = []
+    real_empty = torch.empty
+
+    class _Stream:
+        def synchronize(self):
+            pass
+
+    def empty(*args, device=None, **kwargs):
+        tensor = real_empty(*args, **kwargs)
+        if tensor.numel():
+            calls.append("allocate")
+        return tensor
+
+    class _Group:
+        def broadcast(self, tensor, src):
+            calls.append("broadcast")
+
+    monkeypatch.setattr(torch.cuda, "Stream", _Stream)
+    monkeypatch.setattr(torch.cuda, "stream", lambda stream: contextlib.nullcontext())
+    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: calls.append("empty_cache"))
+    monkeypatch.setattr(torch, "empty", empty)
+    monkeypatch.setattr(
+        "nemo_rl.utils.packed_tensor.get_target_packed_tensor_size", lambda: 2000
+    )
+
+    packed_broadcast_consumer(
+        iterator=iter(create_mock_state_dict_info(create_mock_model_params()).items()),
+        group=_Group(),
+        src=0,
+        post_unpack_func=lambda batch: None,
+    )
+
+    # Five buffers, as in test_packed_broadcast_producer_consumer_roundtrip.
+    assert calls == ["empty_cache"] + ["allocate", "broadcast"] * 5
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available")

@@ -227,6 +227,9 @@ def _packed_broadcast_consumer_batches(
     if num_buffers is None:
         num_buffers = get_num_buffers()
     streams = [torch.cuda.Stream() for _ in range(num_buffers)]
+    # Buffers allocated on these streams can't reuse blocks cached on the caller's
+    # stream. Release those now rather than in the allocator's out-of-memory retry.
+    torch.cuda.empty_cache()
     buffer_idx = 0
     pending_meta_data = None
 
