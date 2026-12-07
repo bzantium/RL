@@ -3309,6 +3309,7 @@ class TestCreateCheckpointConfig:
             "ckpt_fully_parallel_save_process_group": "ep_dp",
             "ckpt_fully_parallel_load_process_group": "ep_dp",
             "ckpt_fully_parallel_load_exchange_algo": "broadcast",
+            "async_ckpt_use_cpu_shm": True,
         }
 
         checkpoint_config = _create_checkpoint_config(
@@ -3323,6 +3324,7 @@ class TestCreateCheckpointConfig:
         assert checkpoint_config.ckpt_fully_parallel_save_process_group == "ep_dp"
         assert checkpoint_config.ckpt_fully_parallel_load_process_group == "ep_dp"
         assert checkpoint_config.ckpt_fully_parallel_load_exchange_algo == "broadcast"
+        assert checkpoint_config.async_ckpt_use_cpu_shm is True
 
     def test_cold_start_save_falls_back_to_pretrained(self, tmp_path):
         """With async_save and no weights_path (cold start), save falls back to pretrained."""
