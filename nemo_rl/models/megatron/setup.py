@@ -2177,6 +2177,7 @@ def _create_checkpoint_config(
         "ckpt_fully_parallel_save_process_group",
         "ckpt_fully_parallel_load_process_group",
         "ckpt_fully_parallel_load_exchange_algo",
+        "async_ckpt_use_cpu_shm",
     )
     for field in _optional_ckpt_fields:
         if field in cfg:

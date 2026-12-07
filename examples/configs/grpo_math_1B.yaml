@@ -244,6 +244,7 @@ policy:
     checkpoint:
       async_save: true
       ckpt_assume_constant_structure: true
+      async_ckpt_use_cpu_shm: false  # true copies async saves through shared-memory snapshots
       parallel_read_threads: 4  # threads per rank reading torch_dist checkpoints; 1 = off
     # Compute next-token logprobs directly from hidden states with a chunked
     # linear cross-entropy fusion, avoiding materialization of the full

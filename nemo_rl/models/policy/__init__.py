@@ -406,6 +406,11 @@ class MegatronCheckpointConfig(TypedDict, total=False):
     ckpt_fully_parallel_save_process_group: str  # "dp" | "ep_dp"
     ckpt_fully_parallel_load_process_group: str  # "dp" | "ep_dp"
     ckpt_fully_parallel_load_exchange_algo: str  # "broadcast" | "gather_rounds"
+    # Async save through shared memory: the persistent writer copies each rank's
+    # part into /dev/shm snapshots it keeps from one save to the next, instead of
+    # cloning host tensors and taking GPU tensors over CUDA IPC. Costs host
+    # memory about the size of each rank's checkpoint part.
+    async_ckpt_use_cpu_shm: bool
     # Applied by NeMo RL, not passed to Bridge: threads per rank reading torch_dist
     # checkpoint files on load (nemo_rl/models/megatron/ckpt_parallel_read.py); 1 = off.
     parallel_read_threads: int
