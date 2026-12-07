@@ -2542,6 +2542,7 @@ def test_megatron_save_checkpoint_onloads_model_before_save(monkeypatch, hook_en
     worker.scheduler = None
     worker.optimizer_cpu_offload = False
     worker.should_disable_forward_pre_hook = True
+    worker._skip_empty_cache_before_save = False
     worker._forward_pre_hook_enabled = lambda: hook_enabled
     worker.disable_forward_pre_hook = lambda: events.append("disable_hook")
     worker.enable_forward_pre_hook = lambda: events.append("enable_hook")
@@ -2597,6 +2598,7 @@ def test_megatron_save_checkpoint_records_scheduler_position(monkeypatch):
     worker.scheduler = SimpleNamespace(num_steps=96)
     worker.optimizer_cpu_offload = False
     worker.should_disable_forward_pre_hook = False
+    worker._skip_empty_cache_before_save = False
     worker.checkpointing_context = None
     worker.mcore_state = SimpleNamespace(
         cfg=SimpleNamespace(
@@ -2628,6 +2630,80 @@ def test_megatron_save_checkpoint_records_scheduler_position(monkeypatch):
     )
 
     assert saved_consumed_samples == [96]
+
+
+@pytest.mark.parametrize("skip", [False, True])
+def test_megatron_save_checkpoint_empty_cache_follows_config(monkeypatch, skip):
+    """A save releases the CUDA cache unless skip_empty_cache_before_save is set."""
+    import nemo_rl.models.policy.workers.megatron_policy_worker as worker_module
+    from nemo_rl.models.policy.workers.megatron_policy_worker import (
+        MegatronPolicyWorkerImpl,
+    )
+
+    events = []
+    worker = object.__new__(MegatronPolicyWorkerImpl)
+    _disable_opd_full(worker)
+    worker.model = _FakeTrainableModel()
+    worker.model.training = False
+    worker.optimizer = object()
+    worker.scheduler = None
+    worker.optimizer_cpu_offload = False
+    worker.should_disable_forward_pre_hook = False
+    worker._skip_empty_cache_before_save = skip
+    worker.checkpointing_context = None
+    worker.mcore_state = SimpleNamespace(
+        cfg=SimpleNamespace(
+            checkpoint=SimpleNamespace(save="original_path", async_save=True)
+        ),
+        train_state=SimpleNamespace(floating_point_operations_so_far=0),
+    )
+    worker._requires_nvrx_cuda_cache_release = lambda: False
+    worker.move_model = lambda model, device, move_params, move_grads: model
+    worker.move_optimizer = lambda device: None
+
+    monkeypatch.setattr(torch.distributed, "is_initialized", lambda: True)
+    monkeypatch.setattr(torch.cuda, "synchronize", lambda: None)
+    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: events.append("empty_cache"))
+    monkeypatch.setattr(
+        worker_module, "maybe_finalize_async_save", lambda *args, **kwargs: None
+    )
+    monkeypatch.setattr(
+        worker_module, "save_checkpoint", lambda **kwargs: events.append("mcore_save")
+    )
+
+    MegatronPolicyWorkerImpl.save_checkpoint(
+        worker, weights_path="ckpt/weights", optimizer_path="ckpt/optim"
+    )
+
+    assert events == (["mcore_save"] if skip else ["empty_cache", "mcore_save"])
+
+
+@pytest.mark.parametrize(
+    ("ckpt_cfg", "requires_release", "expected"),
+    [
+        ({}, True, False),
+        ({"skip_empty_cache_before_save": False}, True, False),
+        ({"skip_empty_cache_before_save": True}, False, True),
+        ({"skip_empty_cache_before_save": True}, True, ValueError),
+    ],
+)
+def test_megatron_skip_empty_cache_before_save_rejected_where_writer_restarts(
+    ckpt_cfg, requires_release, expected
+):
+    """Keeping the cache is rejected where each save starts a new async writer."""
+    from nemo_rl.models.policy.workers.megatron_policy_worker import (
+        MegatronPolicyWorkerImpl,
+    )
+
+    worker = object.__new__(MegatronPolicyWorkerImpl)
+    worker.cfg = {"megatron_cfg": {"checkpoint": ckpt_cfg}}
+    worker._requires_nvrx_cuda_cache_release = lambda: requires_release
+
+    if expected is ValueError:
+        with pytest.raises(ValueError, match="skip_empty_cache_before_save"):
+            worker._read_skip_empty_cache_before_save()
+    else:
+        assert worker._read_skip_empty_cache_before_save() is expected
 
 
 @pytest.mark.parametrize("cache_active", [True, False])

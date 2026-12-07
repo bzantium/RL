@@ -14,6 +14,7 @@ policy:
     checkpoint:
       async_save: false
       ckpt_assume_constant_structure: false
+      skip_empty_cache_before_save: false  # true keeps the CUDA cache across a save
       parallel_read_threads: 4  # threads per rank reading torch_dist checkpoints; 1 = off
   make_sequence_length_divisible_by: ${policy.megatron_cfg.tensor_model_parallel_size}
   optimizer: null

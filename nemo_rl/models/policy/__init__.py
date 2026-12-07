@@ -406,6 +406,15 @@ class MegatronCheckpointConfig(TypedDict, total=False):
     ckpt_fully_parallel_save_process_group: str  # "dp" | "ep_dp"
     ckpt_fully_parallel_load_process_group: str  # "dp" | "ep_dp"
     ckpt_fully_parallel_load_exchange_algo: str  # "broadcast" | "gather_rounds"
+    # Applied by NeMo RL, not passed to Bridge: keep the CUDA caching allocator's
+    # free memory across a save instead of running gc.collect() and
+    # torch.cuda.empty_cache() before it. Under expandable segments the release
+    # unmaps every free page, and the next training step maps them again.
+    # Rejected at setup where finalize_async_save closes the async writer after
+    # each save (colocated generation with async_save, the persistent writer and
+    # ckpt_assume_constant_structure): the next save starts a writer whose CUDA
+    # context needs that memory.
+    skip_empty_cache_before_save: bool
     # Applied by NeMo RL, not passed to Bridge: threads per rank reading torch_dist
     # checkpoint files on load (nemo_rl/models/megatron/ckpt_parallel_read.py); 1 = off.
     parallel_read_threads: int

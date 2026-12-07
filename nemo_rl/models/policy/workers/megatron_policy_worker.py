@@ -1066,6 +1066,7 @@ class MegatronPolicyWorkerImpl(
         )
 
         self.mcore_state = model_and_optimizer_state.state
+        self._skip_empty_cache_before_save = self._read_skip_empty_cache_before_save()
         self.model = model_and_optimizer_state.model
         self.optimizer = model_and_optimizer_state.optimizer
         self.scheduler = model_and_optimizer_state.scheduler
@@ -5370,9 +5371,10 @@ class MegatronPolicyWorkerImpl(
                     self.scheduler.num_steps
                 )
 
-            # Free cached CUDA blocks to avoid OOM at checkpoint save.
-            gc.collect()
-            torch.cuda.empty_cache()
+            if not self._skip_empty_cache_before_save:
+                # Free cached CUDA blocks to avoid OOM at checkpoint save.
+                gc.collect()
+                torch.cuda.empty_cache()
 
             save_checkpoint(
                 state=self.mcore_state,
@@ -5401,6 +5403,27 @@ class MegatronPolicyWorkerImpl(
             raise
         finally:
             self.mcore_state.cfg.checkpoint.save = original_save_path
+
+    def _read_skip_empty_cache_before_save(self) -> bool:
+        """Whether a save keeps the CUDA cache (megatron_cfg.checkpoint).
+
+        Rejects keeping it where finalize_async_save closes the async writer after
+        each save: the next save starts a writer whose CUDA context needs the
+        memory the cache holds.
+        """
+        ckpt_cfg = self.cfg["megatron_cfg"].get("checkpoint") or {}
+        skip = bool(ckpt_cfg.get("skip_empty_cache_before_save"))
+        if skip and self._requires_nvrx_cuda_cache_release():
+            raise ValueError(
+                "policy.megatron_cfg.checkpoint.skip_empty_cache_before_save=true "
+                "keeps the CUDA cache across a save, but with colocated generation, "
+                "async_save, the persistent writer and ckpt_assume_constant_structure "
+                "(without async_ckpt_use_cpu_shm), finalize_async_save closes the "
+                "async writer after each save, and the next save starts one whose "
+                "CUDA context needs that memory. Set skip_empty_cache_before_save="
+                "false for this policy."
+            )
+        return skip
 
     def _requires_nvrx_cuda_cache_release(self) -> bool:
         """Whether checkpoint finalization must also drop cached CUDA IPC handles."""

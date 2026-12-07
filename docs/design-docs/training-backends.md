@@ -179,3 +179,16 @@ policy:
 - Only Megatron `torch_dist` loads from a filesystem path use it; `msc://` checkpoints and the Automodel backend keep PyTorch's reader.
 - Peak host memory per rank grows to about 1 GiB of read-ahead plus twice the largest checkpoint item.
 - It replaces PyTorch's `FileSystemReader.read_data`, checked against the version in torch 2.11 to 2.13. If a torch upgrade changes that function, setup fails with a message to set `parallel_read_threads: 1` or update `nemo_rl/models/megatron/ckpt_parallel_read.py`.
+
+### Keeping the CUDA Cache Across a Save ###
+
+Before each Megatron checkpoint save, the policy worker runs `gc.collect()` and `torch.cuda.empty_cache()`. With `expandable_segments`, the release unmaps every free page of the caching allocator, and the next training pass maps them again. PyTorch allocations during the save don't need the release, since the allocator frees its cache and retries before it reports out of memory. Memory allocated outside the allocator, such as a new CUDA context, does. Set the option below to keep the cache:
+
+```yaml
+policy:
+  megatron_cfg:
+    checkpoint:
+      skip_empty_cache_before_save: true  # Default: false
+```
+
+- Setup rejects it for a colocated policy with `async_save`, the persistent writer and `ckpt_assume_constant_structure`. There, `finalize_async_save` closes the writer after each save, and the next save starts a new one whose CUDA context needs the memory the cache holds.
